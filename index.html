@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Senja di Senopati - Battle Slice</title>
+  <style>
+    :root {
+      --bg-deep: #141838;
+      --bg-mid: #1d234f;
+      --gold: #F4A261;
+      --teal: #2EC4B6;
+      --danger: #E76F51;
+      --text: #F7F9FC;
+      --muted: #9AA5CE;
+      --safe-top: env(safe-area-inset-top, 12px);
+      --safe-bottom: env(safe-area-inset-bottom, 16px);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-deep);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    /* Fullscreen App Container */
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: radial-gradient(circle at 50% 25%, #2a326d 0%, var(--bg-deep) 70%);
+      overflow: hidden;
+    }
+
+    /* Animated Background Canvas */
+    #fx-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Top Bar: Turn Order */
+    .top-bar {
+      position: relative;
+      z-index: 5;
+      padding: calc(var(--safe-top) + 6px) 12px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: linear-gradient(180deg, rgba(10,13,34,0.9) 0%, rgba(10,13,34,0) 100%);
+    }
+
+    .turn-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .turn-strip::-webkit-scrollbar { display: none; }
+
+    .turn-badge {
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      transform: skewX(-12deg);
+      background: rgba(255,255,255,0.12);
+      border-left: 3px solid var(--muted);
+      color: var(--muted);
+      white-space: nowrap;
+      transition: all 0.25s ease;
+    }
+    .turn-badge.active {
+      background: var(--gold);
+      color: #141838;
+      border-left-color: #fff;
+      transform: skewX(-12deg) scale(1.06);
+      box-shadow: 0 0 12px rgba(244,162,97,0.5);
+    }
+    .turn-badge.enemy {
+      border-left-color: var(--danger);
+    }
+
+    .stage-pill {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 4px;
+      background: rgba(46,196,182,0.18);
+      color: var(--teal);
+      border: 1px solid rgba(46,196,182,0.4);
+      white-space: nowrap;
+    }
+
+    /* Arena: Enemies + Visual Feedback */
+    .arena {
+      position: relative;
+      z-index: 4;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 8px 12px;
+      gap: 12px;
+    }
+
+    .enemy-row {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: flex-end;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .enemy-card {
+      position: relative;
+      width: 30%;
+      max-width: 118px;
+      min-width: 96px;
+      padding: 10px 8px;
+      border-radius: 12px;
+      background: linear-gradient(160deg, rgba(29,35,79,0.9), rgba(20,24,56,0.95));
+      border: 2px solid rgba(255,255,255,0.12);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.15s ease, border-color 0.2s ease, opacity 0.25s ease;
+    }
+    .enemy-card.selected {
+      border-color: var(--gold);
+      box-shadow: 0 0 18px rgba(244,162,97,0.45);
+      transform: translateY(-4px);
+    }
+    .enemy-card.down {
+      border-color: var(--teal);
+      opacity: 0.9;
+      animation: wobble 0.6s infinite alternate ease-in-out;
+    }
+    .enemy-card.dead {
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.75);
+    }
+    .enemy-card.boss {
+      width: 58%;
+      max-width: 220px;
+      border-color: rgba(231,111,81,0.5);
+    }
+
+    @keyframes wobble {
+      from { transform: rotate(-2deg) translateY(0); }
+      to { transform: rotate(2deg) translateY(2px); }
+    }
+
+    .enemy-avatar {
+      width: 54px;
+      height: 54px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      border-radius: 50%;
+      background: rgba(231,111,81,0.15);
+      border: 1px solid rgba(231,111,81,0.35);
+    }
+    .enemy-card.boss .enemy-avatar {
+      width: 72px;
+      height: 72px;
+      font-size: 38px;
+    }
+
+    .enemy-name {
+      font-size: 11px;
+      font-weight: 800;
+      text-align: center;
+      line-height: 1.15;
+    }
+
+    .hp-bar {
+      width: 100%;
+      height: 6px;
+      background: rgba(255,255,255,0.12);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .hp-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--danger), var(--gold));
+      transition: width 0.25s ease;
+    }
+
+    .weak-tag {
+      font-size: 9px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(255,255,255,0.1);
+      color: var(--teal);
+      text-transform: uppercase;
+    }
+    .goyah-tag {
+      position: absolute;
+      top: -9px;
+      right: -6px;
+      background: var(--teal);
+      color: #141838;
+      font-size: 9px;
+      font-weight: 900;
+      padding: 2px 6px;
+      transform: skewX(-12deg);
+      box-shadow: 0 2px 8px rgba(46,196,182,0.6);
+    }
+
+    /* Banner Log / Cut-in */
+    #banner-msg {
+      min-height: 28px;
+      padding: 5px 14px;
+      background: rgba(12,15,36,0.75);
+      border-left: 4px solid var(--teal);
+      transform: skewX(-10deg);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      text-align: center;
+      max-width: 94%;
+    }
+
+    #cutin-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 30;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(10,12,28,0.82);
+      pointer-events: none;
+    }
+    #cutin-overlay.show {
+      display: flex;
+      animation: fadeCutin 1.1s ease forwards;
+    }
+    .cutin-band {
+      width: 120%;
+      padding: 18px 0;
+      text-align: center;
+      background: linear-gradient(90deg, var(--teal), var(--gold));
+      color: #141838;
+      font-size: 26px;
+      font-weight: 900;
+      font-style: italic;
+      letter-spacing: 2px;
+      transform: rotate(-5deg);
+      box-shadow: 0 10px 40px rgba(46,196,182,0.5);
+    }
+    @keyframes fadeCutin {
+      0% { opacity: 0; transform: scale(1.1); }
+      20% { opacity: 1; transform: scale(1); }
+      80% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    /* Bottom Dock: Party Status + Action Controls */
+    .bottom-dock {
+      position: relative;
+      z-index: 6;
+      padding: 10px 12px calc(var(--safe-bottom) + 10px);
+      background: linear-gradient(180deg, rgba(16,20,46,0.92) 0%, #0d1026 100%);
+      border-top: 2px solid rgba(244,162,97,0.35);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .party-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .hero-card {
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(255,255,255,0.06);
+      border: 2px solid transparent;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: all 0.2s ease;
+    }
+    .hero-card.active {
+      border-color: var(--teal);
+      background: rgba(46,196,182,0.12);
+    }
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .stat-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .bar-mini {
+      flex: 1;
+      height: 5px;
+      background: rgba(255,255,255,0.12);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .bar-hp { height: 100%; background: var(--teal); transition: width 0.2s; }
+    .bar-sp { height: 100%; background: var(--gold); transition: width 0.2s; }
+
+    /* Skill Grid */
+    .actions-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .skill-btn {
+      position: relative;
+      border: none;
+      border-radius: 10px;
+      padding: 12px 10px;
+      background: linear-gradient(135deg, #242c62, #1a2048);
+      color: var(--text);
+      font-weight: 800;
+      font-size: 13px;
+      text-align: left;
+      border-left: 4px solid var(--gold);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      active: scale(0.96);
+      transition: transform 0.1s ease, background 0.15s ease;
+    }
+    .skill-btn:active { transform: scale(0.95); }
+    .skill-btn:disabled {
+      opacity: 0.4;
+      pointer-events: none;
+    }
+    .skill-btn.heal { border-left-color: var(--teal); }
+    .skill-btn.allout {
+      grid-column: span 2;
+      background: linear-gradient(90deg, var(--gold), var(--teal));
+      color: #141838;
+      border-left: none;
+      text-align: center;
+      font-size: 14px;
+      letter-spacing: 0.5px;
+      box-shadow: 0 4px 16px rgba(244,162,97,0.45);
+    }
+    .skill-meta {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .skill-btn.allout .skill-meta {
+      color: #141838;
+      opacity: 0.85;
+    }
+
+    /* Floating Damage Number */
+    .dmg-pop {
+      position: absolute;
+      z-index: 20;
+      font-size: 20px;
+      font-weight: 900;
+      text-shadow: 0 2px 6px rgba(0,0,0,0.8);
+      pointer-events: none;
+      animation: floatUp 0.85s ease forwards;
+    }
+    @keyframes floatUp {
+      0% { opacity: 1; transform: translateY(0) scale(1.2); }
+      100% { opacity: 0; transform: translateY(-48px) scale(0.9); }
+    }
+
+    /* Shake Effect */
+    .shake { animation: shakeAnim 0.28s ease; }
+    @keyframes shakeAnim {
+      0%,100% { transform: translateX(0); }
+      25% { transform: translateX(-7px); }
+      50% { transform: translateX(7px); }
+      75% { transform: translateX(-4px); }
+    }
+
+    /* Modal Start / End */
+    #modal {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      background: rgba(12,15,34,0.92);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      gap: 14px;
+    }
+    #modal.hidden { display: none; }
+    .modal-title {
+      font-size: 28px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      color: var(--gold);
+      transform: skewX(-8deg);
+    }
+    .modal-sub {
+      font-size: 13px;
+      color: var(--muted);
+      max-width: 300px;
+      line-height: 1.5;
+    }
+    .btn-primary {
+      border: none;
+      padding: 14px 32px;
+      border-radius: 10px;
+      background: linear-gradient(90deg, var(--teal), var(--gold));
+      color: #141838;
+      font-weight: 900;
+      font-size: 15px;
+      transform: skewX(-10deg);
+      box-shadow: 0 6px 20px rgba(46,196,182,0.4);
+    }
+    .btn-primary:active { transform: skewX(-10deg) scale(0.96); }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <canvas id="fx-canvas"></canvas>
+
+    <!-- Top Turn Order -->
+    <div class="top-bar">
+      <div class="turn-strip" id="turn-strip"></div>
+      <div class="stage-pill" id="stage-pill">LANTAI 1</div>
+    </div>
+
+    <!-- Battle Arena -->
+    <div class="arena" id="arena">
+      <div class="enemy-row" id="enemy-row"></div>
+      <div id="banner-msg">Pilih target musuh lalu gunakan skill elemen!</div>
+    </div>
+
+    <!-- Bottom Controls -->
+    <div class="bottom-dock">
+      <div class="party-row" id="party-row"></div>
+      <div class="actions-grid" id="actions-grid"></div>
+    </div>
+
+    <!-- Cut-in Overlay -->
+    <div id="cutin-overlay"><div class="cutin-band" id="cutin-text">HARMONI KOTA!</div></div>
+
+    <!-- Start / Result Modal -->
+    <div id="modal">
+      <div class="modal-title" id="modal-title">SENJA DI SENOPATI</div>
+      <div class="modal-sub" id="modal-sub">
+        Tahap 1: Sistem Pertarungan (Mobile Slice).<br/>
+        Serang kelemahan musuh untuk memicu <b>Goyah</b> & <b>Pulse (Giliran Ekstra)</b>. Jika semua musuh Goyah, aktifkan <b>Harmoni Kota</b>!
+      </div>
+      <button class="btn-primary" id="modal-btn">MULAI PERTARUNGAN</button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // DATA LAYER (Terpisah agar mudah diubah & dikembangkan)
+    // =========================================================================
+    const DATA_SKILLS = {
+      slash:   { id: 'slash',   name: 'Tebas Bayang', elem: 'Fisik',   cost: 0,  power: 28, type: 'dmg', desc: 'Serangan fisik ringan' },
+      gale:    { id: 'gale',    name: 'Deru Angin',   elem: 'Angin',   cost: 8,  power: 42, type: 'dmg', desc: 'Elemen Angin (8 SP)' },
+      spark:   { id: 'spark',   name: 'Kilat Sinyal', elem: 'Listrik', cost: 8,  power: 40, type: 'dmg', desc: 'Elemen Listrik (8 SP)' },
+      mend:    { id: 'mend',    name: 'Napas Tenang', elem: 'Heal',    cost: 10, power: 55, type: 'heal', desc: 'Pulihkan HP tim (10 SP)' },
+      guard:   { id: 'guard',   name: 'Siaga',        elem: 'Buff',    cost: 0,  power: 0,  type: 'sp',  desc: 'Pulih +10 SP' }
+    };
+
+    const BASE_PARTY = () => ([
+      { id: 'raka',  name: 'Raka',  hp: 150, maxHp: 150, sp: 45, maxSp: 45, atk: 12, skills: ['slash', 'gale', 'guard'] },
+      { id: 'nadia', name: 'Nadia', hp: 125, maxHp: 125, sp: 60, maxSp: 60, atk: 10, skills: ['spark', 'mend', 'guard'] }
+    ]);
+
+    const WAVES = [
+      {
+        label: 'PERON 1/2',
+        enemies: [
+          { id: 'e1', name: 'Bayangan Komuter', icon: '👤', hp: 95,  maxHp: 95,  weak: 'Angin',   atk: 20, down: false, isBoss: false },
+          { id: 'e2', name: 'Anjing Sinyal',    icon: '🐺', hp: 85,  maxHp: 85,  weak: 'Listrik', atk: 18, down: false, isBoss: false }
+        ]
+      },
+      {
+        label: 'BOSS',
+        enemies: [
+          { id: 'boss', name: 'Mandor Patahan', icon: '👹', hp: 230, maxHp: 230, weak: 'Angin', atk: 26, down: false, isBoss: true, phase: 1 }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // AUDIO RINGAN (Web Audio API - Aman untuk iPhone Safari)
+    // =========================================================================
+    let audioCtx = null;
+    function beep(freq = 440, dur = 0.08, type = 'triangle', vol = 0.08) {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur);
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // PARTIKEL CANVAS (Atmosfer Malam Jakarta)
+    // =========================================================================
+    const canvas = document.getElementById('fx-canvas');
+    const ctx = canvas.getContext('2d');
+    let particles = [];
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+    for (let i = 0; i < 28; i++) {
+      particles.push({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        r: Math.random() * 2 + 0.8,
+        vy: Math.random() * 0.45 + 0.15,
+        c: Math.random() > 0.5 ? 'rgba(46,196,182,0.4)' : 'rgba(244,162,97,0.35)'
+      });
+    }
+    function loopFX() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (const p of particles) {
+        p.y -= p.vy;
+        if (p.y < -5) { p.y = canvas.height + 5; p.x = Math.random() * canvas.width; }
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fillStyle = p.c;
+        ctx.fill();
+      }
+      requestAnimationFrame(loopFX);
+    }
+    loopFX();
+
+    // =========================================================================
+    // STATE PERTARUNGAN
+    // =========================================================================
+    let party = [];
+    let enemies = [];
+    let waveIdx = 0;
+    let turnQueue = [];
+    let selectedEnemyId = null;
+    let isBusy = false;
+    let hasPulse = false;
+
+    const elTurnStrip = document.getElementById('turn-strip');
+    const elStagePill = document.getElementById('stage-pill');
+    const elEnemyRow  = document.getElementById('enemy-row');
+    const elPartyRow  = document.getElementById('party-row');
+    const elActions   = document.getElementById('actions-grid');
+    const elBanner    = document.getElementById('banner-msg');
+    const elCutin     = document.getElementById('cutin-overlay');
+    const elCutinText = document.getElementById('cutin-text');
+    const elModal     = document.getElementById('modal');
+    const elModalTitle = document.getElementById('modal-title');
+    const elModalSub   = document.getElementById('modal-sub');
+    const elModalBtn   = document.getElementById('modal-btn');
+    const elArena      = document.getElementById('arena');
+
+    function startBattle() {
+      party = BASE_PARTY();
+      waveIdx = 0;
+      loadWave(0);
+      elModal.classList.add('hidden');
+      beep(520, 0.12);
+    }
+
+    function loadWave(idx) {
+      waveIdx = idx;
+      const w = WAVES[idx];
+      enemies = w.enemies.map(e => ({ ...e }));
+      selectedEnemyId = enemies[0].id;
+      elStagePill.textContent = w.label;
+      buildTurnQueue();
+      setBanner(idx === 0 ? 'Serang kelemahan untuk memicu Goyah!' : 'BOSS: Mandor Patahan muncul!');
+      render();
+    }
+
+    function buildTurnQueue() {
+      const aliveHeroes = party.filter(h => h.hp > 0).map(h => h.id);
+      const aliveEnemies = enemies.filter(e => e.hp > 0).map(e => e.id);
+      turnQueue = [...aliveHeroes, ...aliveEnemies];
+    }
+
+    function getCurrentActor() {
+      if (!turnQueue.length) buildTurnQueue();
+      const id = turnQueue[0];
+      const hero = party.find(h => h.id === id);
+      if (hero) return { type: 'hero', unit: hero };
+      const enemy = enemies.find(e => e.id === id);
+      if (enemy) return { type: 'enemy', unit: enemy };
+      return null;
+    }
+
+    function setBanner(msg) { elBanner.textContent = msg; }
+
+    function popText(text, color = '#F4A261') {
+      const el = document.createElement('div');
+      el.className = 'dmg-pop';
+      el.style.color = color;
+      el.textContent = text;
+      el.style.left = (35 + Math.random() * 30) + '%';
+      el.style.top = '40%';
+      elArena.appendChild(el);
+      setTimeout(() => el.remove(), 850);
+    }
+
+    function showCutin(label) {
+      elCutinText.textContent = label;
+      elCutin.classList.remove('show');
+      void elCutin.offsetWidth;
+      elCutin.classList.add('show');
+    }
+
+    function shakeArena() {
+      elArena.classList.remove('shake');
+      void elArena.offsetWidth;
+      elArena.classList.add('shake');
+    }
+
+    function allEnemiesDown() {
+      const alive = enemies.filter(e => e.hp > 0);
+      return alive.length > 0 && alive.every(e => e.down);
+    }
+
+    function nextTurn(keepSame = false) {
+      // Cek kemenangan wave
+      if (enemies.every(e => e.hp <= 0)) {
+        if (waveIdx + 1 < WAVES.length) {
+          setTimeout(() => {
+            showCutin('PERON BERIKUTNYA!');
+            party.forEach(h => { if (h.hp > 0) h.sp = Math.min(h.maxSp, h.sp + 15); });
+            loadWave(waveIdx + 1);
+            isBusy = false;
+          }, 700);
+        } else {
+          setTimeout(() => {
+            elModalTitle.textContent = 'KEMENANGAN!';
+            elModalSub.innerHTML = 'Mandor Patahan berhasil dikalahkan.<br/>Tahap 1 selesai! Siap lanjut ke Tahap 2 (Kalender)?';
+            elModalBtn.textContent = 'MAIN LAGI';
+            elModal.classList.remove('hidden');
+            isBusy = false;
+          }, 700);
+        }
+        return;
+      }
+
+      // Cek kekalahan
+      if (party.every(h => h.hp <= 0)) {
+        elModalTitle.textContent = 'GUGUR';
+        elModalSub.textContent = 'Tim kehabisan tenaga di Lapisan Gema.';
+        elModalBtn.textContent = 'COBA LAGI';
+        elModal.classList.remove('hidden');
+        isBusy = false;
+        return;
+      }
+
+      if (!keepSame) {
+        const finished = turnQueue.shift();
+        if (finished) turnQueue.push(finished);
+      }
+
+      // Bersihkan unit mati dari antrian
+      turnQueue = turnQueue.filter(id => {
+        const h = party.find(x => x.id === id);
+        if (h) return h.hp > 0;
+        const e = enemies.find(x => x.id === id);
+        return e && e.hp > 0;
+      });
+      if (!turnQueue.length) buildTurnQueue();
+
+      // Pastikan target terpilih masih hidup
+      const target = enemies.find(e => e.id === selectedEnemyId && e.hp > 0);
+      if (!target) {
+        const firstAlive = enemies.find(e => e.hp > 0);
+        selectedEnemyId = firstAlive ? firstAlive.id : null;
+      }
+
+      render();
+      const actor = getCurrentActor();
+      if (actor && actor.type === 'enemy') {
+        isBusy = true;
+        setTimeout(() => runEnemyTurn(actor.unit), 650);
+      } else {
+        isBusy = false;
+      }
+    }
+
+    function useSkill(skillId) {
+      if (isBusy) return;
+      const actor = getCurrentActor();
+      if (!actor || actor.type !== 'hero') return;
+      const hero = actor.unit;
+      const sk = DATA_SKILLS[skillId];
+      if (!sk || hero.sp < sk.cost) return;
+
+      isBusy = true;
+      hero.sp -= sk.cost;
+
+      if (sk.type === 'heal') {
+        party.forEach(h => { if (h.hp > 0) h.hp = Math.min(h.maxHp, h.hp + sk.power); });
+        popText(`+${sk.power} HP`, '#2EC4B6');
+        setBanner(`${hero.name} menggunakan ${sk.name}!`);
+        beep(660, 0.14);
+        render();
+        setTimeout(() => nextTurn(false), 600);
+        return;
+      }
+
+      if (sk.type === 'sp') {
+        hero.sp = Math.min(hero.maxSp, hero.sp + 10);
+        popText('+10 SP', '#F4A261');
+        setBanner(`${hero.name} memulihkan fokus (+10 SP).`);
+        beep(480, 0.1);
+        render();
+        setTimeout(() => nextTurn(false), 500);
+        return;
+      }
+
+      // Serangan
+      const target = enemies.find(e => e.id === selectedEnemyId && e.hp > 0);
+      if (!target) { isBusy = false; return; }
+
+      const isWeak = (sk.elem === target.weak);
+      let dmg = Math.round(sk.power + hero.atk + (Math.random() * 8 - 4));
+      if (isWeak) dmg = Math.round(dmg * 1.45);
+      target.hp = Math.max(0, target.hp - dmg);
+
+      shakeArena();
+      popText(isWeak ? `WEAK! -${dmg}` : `-${dmg}`, isWeak ? '#2EC4B6' : '#F4A261');
+      beep(isWeak ? 820 : 280, isWeak ? 0.14 : 0.09, isWeak ? 'sawtooth' : 'square');
+
+      // Mekanik Boss Fase 2: ganti kelemahan saat HP < 50%
+      if (target.isBoss && target.hp > 0 && target.phase === 1 && target.hp <= target.maxHp * 0.5) {
+        target.phase = 2;
+        target.weak = 'Listrik';
+        showCutin('FASE 2: GANTI KELEMAHAN!');
+      }
+
+      let gotPulse = false;
+      if (isWeak && !target.down && target.hp > 0) {
+        target.down = true;
+        gotPulse = true;
+        hasPulse = true;
+        setBanner(`${target.name} GOYAH! ${hero.name} dapat PULSE (Giliran Ekstra)!`);
+      } else {
+        setBanner(`${hero.name} menyerang ${target.name} dengan ${sk.name}!`);
+      }
+
+      render();
+      setTimeout(() => nextTurn(gotPulse), 650);
+    }
+
+    function useAllOutAttack() {
+      if (isBusy || !allEnemiesDown()) return;
+      isBusy = true;
+      showCutin('HARMONI KOTA!');
+      beep(880, 0.25, 'sawtooth', 0.12);
+      setTimeout(() => {
+        shakeArena();
+        enemies.forEach(e => {
+          if (e.hp > 0) {
+            e.hp = Math.max(0, e.hp - 95);
+            e.down = false;
+          }
+        });
+        popText('KOMBO -95!', '#F4A261');
+        setBanner('Serangan serentak menghantam seluruh musuh!');
+        render();
+        setTimeout(() => nextTurn(false), 750);
+      }, 650);
+    }
+
+    function runEnemyTurn(enemy) {
+      if (enemy.down) {
+        enemy.down = false;
+        setBanner(`${enemy.name} bangkit dari Goyah!`);
+        render();
+        setTimeout(() => nextTurn(false), 650);
+        return;
+      }
+
+      const aliveHeroes = party.filter(h => h.hp > 0);
+      const target = aliveHeroes[Math.floor(Math.random() * aliveHeroes.length)];
+      const dmg = Math.round(enemy.atk + (Math.random() * 8 - 3));
+      target.hp = Math.max(0, target.hp - dmg);
+
+      shakeArena();
+      popText(`-${dmg}`, '#E76F51');
+      beep(190, 0.14, 'square');
+      setBanner(`${enemy.name} menyerang ${target.name} sebesar ${dmg}!`);
+      render();
+      setTimeout(() => nextTurn(false), 700);
+    }
+
+    // =========================================================================
+    // RENDER UI
+    // =========================================================================
+    function render() {
+      const actor = getCurrentActor();
+
+      // Turn Order Bar
+      elTurnStrip.innerHTML = '';
+      turnQueue.slice(0, 5).forEach((id, i) => {
+        const h = party.find(x => x.id === id);
+        const e = enemies.find(x => x.id === id);
+        const div = document.createElement('div');
+        div.className = 'turn-badge' + (i === 0 ? ' active' : '') + (e ? ' enemy' : '');
+        div.textContent = h ? h.name : (e ? e.name.split(' ')[0] : id);
+        elTurnStrip.appendChild(div);
+      });
+
+      // Enemies
+      elEnemyRow.innerHTML = '';
+      enemies.forEach(e => {
+        const card = document.createElement('div');
+        const classes = ['enemy-card'];
+        if (e.isBoss) classes.push('boss');
+        if (e.id === selectedEnemyId && e.hp > 0) classes.push('selected');
+        if (e.down && e.hp > 0) classes.push('down');
+        if (e.hp <= 0) classes.push('dead');
+        card.className = classes.join(' ');
+        card.onclick = () => {
+          if (e.hp > 0 && !isBusy) {
+            selectedEnemyId = e.id;
+            beep(360, 0.04);
+            render();
+          }
+        };
+        const pct = Math.round((e.hp / e.maxHp) * 100);
+        card.innerHTML = `
+          ${e.down && e.hp > 0 ? '<div class="goyah-tag">GOYAH</div>' : ''}
+          <div class="enemy-avatar">${e.icon}</div>
+          <div class="enemy-name">${e.name}</div>
+          <div class="hp-bar"><div class="hp-fill" style="width:${pct}%"></div></div>
+          <div class="weak-tag">WEAK: ${e.weak}</div>
+        `;
+        elEnemyRow.appendChild(card);
+      });
+
+      // Party
+      elPartyRow.innerHTML = '';
+      party.forEach(h => {
+        const active = actor && actor.type === 'hero' && actor.unit.id === h.id;
+        const hpPct = Math.round((h.hp / h.maxHp) * 100);
+        const spPct = Math.round((h.sp / h.maxSp) * 100);
+        const card = document.createElement('div');
+        card.className = 'hero-card' + (active ? ' active' : '');
+        card.innerHTML = `
+          <div class="hero-top"><span>${h.name}</span><span>${h.hp}/${h.maxHp}</span></div>
+          <div class="stat-line">HP<div class="bar-mini"><div class="bar-hp" style="width:${hpPct}%"></div></div></div>
+          <div class="stat-line">SP<div class="bar-mini"><div class="bar-sp" style="width:${spPct}%"></div></div></div>
+        `;
+        elPartyRow.appendChild(card);
+      });
+
+      // Actions
+      elActions.innerHTML = '';
+      if (actor && actor.type === 'hero') {
+        const hero = actor.unit;
+        hero.skills.forEach(sid => {
+          const sk = DATA_SKILLS[sid];
+          const btn = document.createElement('button');
+          btn.className = 'skill-btn' + (sk.type === 'heal' ? ' heal' : '');
+          btn.disabled = isBusy || hero.sp < sk.cost;
+          btn.innerHTML = `<span>${sk.name}</span><span class="skill-meta">${sk.desc}</span>`;
+          btn.onclick = () => useSkill(sid);
+          elActions.appendChild(btn);
+        });
+
+        if (allEnemiesDown()) {
+          const allBtn = document.createElement('button');
+          allBtn.className = 'skill-btn allout';
+          allBtn.disabled = isBusy;
+          allBtn.innerHTML = `<span>⚡ HARMONI KOTA!</span><span class="skill-meta">Serangan Serentak (-95 ke semua musuh)</span>`;
+          allBtn.onclick = useAllOutAttack;
+          elActions.appendChild(allBtn);
+        }
+      }
+    }
+
+    elModalBtn.addEventListener('click', startBattle);
+  </script>
+</body>
+</html>
